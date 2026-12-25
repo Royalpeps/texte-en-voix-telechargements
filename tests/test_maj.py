@@ -170,13 +170,16 @@ def test_echange(tmp_path, monkeypatch, demarre):
         assert (app / "version").read_text() == "ancienne"  # attend la fermeture
     en_cours.wait()
     assert script.wait(60) == 0 or not demarre
-    time.sleep(.5)
-    journal = (base / "journal").read_text().split()
+    attendu = ["nouvelle"] if demarre else ["nouvelle", "ancienne"]
+    fin = time.monotonic() + 30  # l'application relancée démarre après la fin du script, parfois lentement
+    while (journal := (base / "journal").read_text().split()) != attendu and time.monotonic() < fin:
+        time.sleep(.2)
+    assert journal == attendu
     if demarre:
-        assert (app / "version").read_text() == "nouvelle" and journal == ["nouvelle"]
+        assert (app / "version").read_text() == "nouvelle"
         assert not zone.exists()
     else:
-        assert (app / "version").read_text() == "ancienne" and journal == ["nouvelle", "ancienne"]
+        assert (app / "version").read_text() == "ancienne"
         if not WINDOWS:
             assert f"{app}/" not in subprocess.run(["ps", "-axwwo", "command="], capture_output=True, text=True).stdout
         monkeypatch.setattr(maj, "ZONE", "zone")

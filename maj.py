@@ -20,7 +20,7 @@ from pathlib import Path
 
 import requests
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 DEPOT = "Royalpeps/texte-en-voix-telechargements"
 PAGE = f"https://github.com/{DEPOT}/releases/latest"
 FICHIERS = {
