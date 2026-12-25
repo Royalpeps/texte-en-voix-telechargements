@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texte en voix</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --fond:#fff; --zone:#edf4f1; --encre:#12201b; --doux:#55655f; --trait:#d3ddd8; --bord:#c3d0ca; --accent:#0b6b57; --accent-vif:#095a49; --sur-accent:#fff; --erreur:#a8321f; --lecteur:#0b6b57; --champ:#fbeccb; --sur-champ:#6d4a00; }
+@media (prefers-color-scheme: dark) { :root { --fond:#101714; --zone:#19231f; --encre:#e8f0ec; --doux:#9fb0a9; --trait:#2b3833; --bord:#3a4a44; --accent:#6fd6bb; --accent-vif:#8be3cb; --sur-accent:#0b1c17; --erreur:#ff9b87; --lecteur:#0a4f41; --champ:#4b3a12; --sur-champ:#ffdf94; } }
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+html, body { height:100%; }
+body { margin:0; background:var(--fond); color:var(--encre); font:16px/1.5 system-ui, sans-serif; }
+#application { height:100%; display:flex; flex-direction:column; }
+header { display:flex; align-items:center; gap:8px; padding:10px 20px; border-bottom:1px solid var(--trait); }
+header svg { width:32px; height:32px; flex:none; }
+h1 { font-size:1.125rem; line-height:1.2; margin:0 12px 0 4px; white-space:nowrap; }
+.pousse { margin-left:auto; }
+
+button, .bouton { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 14px; font:inherit; font-weight:600; border-radius:10px; border:0; cursor:pointer; text-decoration:none; text-align:center; background:none; color:var(--accent); }
+button:hover, .bouton:hover { background:var(--zone); }
+button:disabled { opacity:.5; cursor:default; }
+.principal, .principal:hover { background:var(--accent); color:var(--sur-accent); }
+.principal:not(:disabled):hover { background:var(--accent-vif); }
+.contour, .contour:hover { border:1px solid var(--accent); background:var(--fond); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.choix { display:flex; min-height:44px; padding:3px; border-radius:10px; background:var(--zone); }
+.choix label { display:flex; flex:1; margin:0; cursor:pointer; }
+.choix input { position:absolute; opacity:0; }
+.choix span { display:flex; flex:1; align-items:center; justify-content:center; padding:0 14px; border-radius:8px; font-size:.9375rem; font-weight:600; white-space:nowrap; }
+.choix input:checked + span { background:var(--accent); color:var(--sur-accent); }
+.choix input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
+.choix input:disabled + span { opacity:.6; cursor:default; }
+
+#maj { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; padding:8px 20px; background:var(--zone); border-bottom:1px solid var(--trait); }
+#maj p { margin:0; flex:1 1 260px; }
+#maj progress { flex:0 1 220px; accent-color:var(--accent); }
+#maj a { color:var(--accent); font-weight:600; }
+
+/* À gauche le travail, à droite les réglages communs. */
+#formulaire { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 300px; }
+.travail { display:flex; flex-direction:column; min-height:0; }
+#texte { flex:1; width:100%; padding:20px 24px; border:0; outline:0; resize:none; background:none; color:inherit; font:inherit; font-size:1.1875rem; line-height:1.65; }
+#texte::placeholder { color:var(--doux); opacity:1; }
+#compteur { padding:4px 24px 12px; color:var(--doux); font-size:.875rem; text-align:right; font-variant-numeric:tabular-nums; }
+#compteur.trop { color:var(--erreur); font-weight:600; }
+#sans-document { margin:auto; padding:24px; max-width:46ch; text-align:center; }
+#sans-document h2 { font-size:1.5rem; margin:0 0 8px; }
+#sans-document p { margin:0 0 20px; color:var(--doux); }
+#sans-document code { font:inherit; font-weight:600; color:var(--encre); }
+
+.reglages { display:flex; flex-direction:column; gap:16px; padding:20px; overflow:auto; background:var(--zone); }
+.reglages > * { flex:none; }
+.reglages label, legend { display:block; padding:0; margin-bottom:6px; font-size:.875rem; font-weight:600; }
+.reglages .choix { background:var(--fond); border:1px solid var(--bord); }
+.reglages .choix label { display:flex; margin:0; }
+header .choix label { flex:none; }
+select, input[type=text] { width:100%; height:44px; padding:0 12px; font:inherit; color:inherit; background:var(--fond); border:1px solid var(--bord); border-radius:10px; text-overflow:ellipsis; }
+input[type=range] { display:block; width:100%; height:32px; margin:0; accent-color:var(--accent); }
+input[type=checkbox] { width:20px; height:20px; margin:0; flex:none; accent-color:var(--accent); }
+fieldset { margin:0; padding:0; border:0; }
+#reglages-musique { display:grid; gap:16px; }
+.avec-bouton { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; }
+.avec-bouton button { background:var(--fond); border:1px solid var(--bord); width:44px; padding:0; }
+.mes-musiques { display:flex; justify-content:space-between; margin-top:4px; }
+.mes-musiques button { padding:0 8px; font-size:.9375rem; }
+.mes-musiques button:hover { background:var(--fond); }
+.avec-bouton svg { width:18px; height:18px; fill:currentColor; }
+.reglages .coche { display:flex; align-items:center; gap:10px; min-height:32px; margin:0; font-size:.9375rem; font-weight:400; line-height:1.35; cursor:pointer; }
+.aide { margin:0; font-size:.875rem; color:var(--doux); }
+.actions-lot { display:grid; gap:10px; margin-top:auto; }
+.actions-lot > * { width:100%; min-height:48px; }
+
+.barre { display:flex; align-items:center; gap:4px 12px; padding:6px 12px 6px 20px; border-bottom:1px solid var(--trait); }
+.barre label { display:flex; align-items:center; gap:12px; min-height:44px; font-weight:600; white-space:nowrap; cursor:pointer; }
+.barre p { flex:1; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--doux); }
+.barre button { padding:0 10px; white-space:nowrap; }
+#annonces { flex:1; display:flex; flex-direction:column; min-height:0; }
+#liste { flex:1; overflow:auto; }
+.annonce { border-bottom:1px solid var(--trait); }
+.annonce.ouverte, .annonce.en-cours { background:var(--zone); }
+.ligne-annonce { display:flex; align-items:center; gap:12px; padding:0 12px 0 20px; min-height:48px; }
+.ouvrir { flex:1; justify-content:flex-start; gap:14px; align-self:stretch; padding:0; border-radius:6px; color:inherit; font-weight:400; text-align:left; }
+.ouvrir:hover { background:none; }
+.ouvrir:hover strong { text-decoration:underline; }
+.ouvrir strong { flex:none; min-width:92px; }
+.ouvrir span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.annonce.ouverte .ouvrir span { color:var(--doux); }
+.annonce.ignoree .ouvrir, .annonce.ignoree .detail { opacity:.55; }
+mark, .etiquette { padding:1px 6px; border-radius:5px; background:var(--champ); color:var(--sur-champ); }
+.etiquette { flex:none; padding:2px 9px; border-radius:6px; font-size:.8125rem; font-weight:600; white-space:nowrap; background:var(--zone); color:var(--doux); }
+.annonce.ouverte .etiquette, .annonce.en-cours .etiquette { background:var(--fond); }
+.annonce .etiquette.champ { background:var(--champ); color:var(--sur-champ); }
+.annonce .etiquette.prete { color:var(--accent); }
+.annonce .etiquette.probleme { color:var(--erreur); }
+.annonce .etiquette.modifiee { background:var(--accent); color:var(--sur-accent); }
+.lire { flex:none; width:44px; padding:0; }
+.lire svg { width:18px; height:18px; fill:currentColor; }
+.detail { display:grid; gap:12px; padding:2px 20px 16px 52px; }
+.detail textarea { display:block; width:100%; padding:10px 12px; border:1px solid var(--bord); border-radius:10px; resize:none; overflow:hidden; background:var(--fond); color:inherit; font:inherit; line-height:1.55; }
+.champs { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px 14px; }
+.champs label { font-size:.875rem; font-weight:600; }
+.champs label input { margin-top:6px; font-size:1rem; font-weight:400; }
+.note { margin:0; font-size:.875rem; color:var(--doux); }
+.note.erreur { color:var(--erreur); font-weight:600; }
+.pied-annonce { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; }
+.fichiers { display:flex; flex-wrap:wrap; gap:4px; margin-left:-10px; }
+.fichiers button { padding:0 10px; font-size:.9375rem; }
+.fichiers button::before { content:"▶\FE0E"; margin-right:8px; font-size:.75rem; }
+.avec-musique { display:flex; align-items:center; gap:8px; min-height:44px; margin-left:auto; cursor:pointer; }
+.refaire { margin-left:auto; }
+.avec-musique:not([hidden]) + .refaire { margin-left:0; }
+body.depot::after { content:"Dépose le fichier Word ici"; position:fixed; inset:12px; z-index:9; display:grid; place-items:center; border:3px dashed #fff; border-radius:16px; background:#0b6b57e6; color:#fff; font-size:1.5rem; font-weight:600; pointer-events:none; }
+
+/* L'onde blanche sur vert de l'icône : elle se remplit pendant la génération, puis sert de lecteur. */
+#lecture { --accent:#fff; display:flex; align-items:center; gap:18px; min-height:76px; padding:10px 20px; background:var(--lecteur); color:#fff; }
+#lecture p { margin:0; font-variant-numeric:tabular-nums; }
+#lecture button { background:#fff; color:#0b6b57; }
+#jouer { flex:none; width:48px; height:48px; padding:0; border-radius:50%; }
+#jouer svg { width:22px; height:22px; fill:currentColor; }
+#etat { flex:0 1 250px; line-height:1.35; }
+#etat.erreur { font-weight:600; flex-basis:340px; }
+#etat.erreur::before { content:"⚠\FE0E  "; }
+#onde { position:relative; flex:1; height:48px; display:flex; align-items:center; gap:3px; border-radius:6px; }
+#onde i { flex:1; min-height:4px; border-radius:9px; background:#fff; opacity:.32; transition:height .35s; }
+#onde i.lu { opacity:1; }
+#onde:has(:focus-visible) { outline:3px solid #fff; outline-offset:4px; }
+#position { position:absolute; inset:0; height:100%; opacity:0; cursor:pointer; }
+
+dialog { width:min(620px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); padding:24px; border:0; border-radius:16px; background:var(--fond); color:var(--encre); box-shadow:0 24px 80px #0006; }
+dialog::backdrop { background:#06120ea6; }
+dialog h2 { margin:0 0 6px; font-size:1.375rem; line-height:1.2; }
+dialog p { margin:0 0 16px; color:var(--doux); }
+.ligne { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; margin-bottom:8px; }
+.ligne button { padding:0 10px; font-size:.9375rem; }
+dialog .erreur { margin:12px 0 0; color:var(--erreur); }
+.actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+.fin { margin:auto; padding:24px; text-align:center; }
+
+/* Fenêtre étroite : les réglages passent dessous et la page défile. */
+@media (max-width:820px) {
+  #application { height:auto; min-height:100%; }
+  #formulaire { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(320px,55vh) auto; }
+  .reglages { overflow:visible; }
+  #lecture { position:sticky; bottom:0; flex-wrap:wrap; gap:8px 14px; }
+  #onde { order:3; flex-basis:100%; height:36px; }
+  #etat { flex:1; }
+}
+@media (max-width:560px) {
+  header { flex-wrap:wrap; }
+  header button { padding:0 8px; }
+  header h1 { margin-right:0; }
+  header .choix label { flex:1; }
+  header .choix { order:3; flex-basis:100%; }
+  .barre { flex-wrap:wrap; }
+  .barre p { display:none; }
+  .ouvrir span { display:none; }
+  .annonce.ouverte .ouvrir span { display:block; }
+  .detail { padding-left:20px; }
+  .ligne { grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding-bottom:8px; border-bottom:1px solid var(--trait); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div id="application">
+  <header>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0b6b57"/><path d="M6.5 14v4M10.5 11v10M14.5 7v18M18.5 13v6M22.5 9v14M26.5 13v6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <h1>Texte en voix</h1>
+    <div class="choix" role="radiogroup" aria-label="Que veux-tu lire ?">
+      <label><input type="radio" name="mode" value="texte" checked><span>Texte libre</span></label>
+      <label><input type="radio" name="mode" value="word"><span>Document Word</span></label>
+    </div>
+    <button id="ouvrir-mots" class="pousse" type="button">Prononciations</button>
+    <button id="quitter" type="button" hidden>Quitter</button>
+  </header>
+  <section id="maj" aria-label="Mise à jour" hidden>
+    <p id="texte-maj" role="status"></p>
+    <progress id="progres-maj" max="1" hidden aria-label="Téléchargement de la mise à jour"></progress>
+    <a id="page-maj" target="_blank" rel="noopener" hidden>Télécharger à la main</a>
+    <button id="lancer-maj" class="contour" type="button">Mettre à jour</button>
+  </section>
+  <form id="formulaire">
+    <div class="travail">
+      <textarea id="texte" aria-label="Ton texte" aria-describedby="compteur" placeholder="Colle ou écris ici le texte à lire." autofocus></textarea>
+      <div id="compteur"></div>
+      <section id="sans-document" hidden>
+        <h2>Ajoute ton document Word</h2>
+        <p>Chaque annonce doit avoir son nom de fichier, comme <code>ROB_001.wav</code>, puis son texte entre «&nbsp;guillemets&nbsp;». Tu peux aussi glisser le fichier dans la fenêtre.</p>
+        <button id="importer" class="principal" type="button">Choisir un fichier</button>
+      </section>
+      <input id="fichier-word" type="file" accept=".docx" hidden>
+      <section id="annonces" aria-label="Annonces du document" hidden>
+        <div class="barre">
+          <label><input id="tout" type="checkbox" checked><span id="nombre-cochees"></span></label>
+          <p id="nom-document"></p>
+          <button id="modifiees" type="button">Modifiées seulement</button>
+          <button id="fermer-document" type="button">Changer de document</button>
+        </div>
+        <div id="liste"></div>
+      </section>
+    </div>
+    <aside class="reglages" aria-label="Réglages">
+      <div><label for="voix">Voix</label><select id="voix"></select></div>
+      <div><label for="vitesse">Vitesse : <output id="valeur-vitesse">1×</output></label>
+        <input id="vitesse" type="range" min="0.5" max="2" step="0.1" value="1"></div>
+      <fieldset id="format-texte"><legend>Fichier</legend>
+        <div class="choix">
+          <label title="Léger, lisible partout"><input type="radio" name="format" value="mp3" checked><span>MP3</span></label>
+          <label title="Sans perte, pour le montage"><input type="radio" name="format" value="wav"><span>WAV</span></label>
+        </div></fieldset>
+      <div id="reglages-musique" hidden>
+        <div><label for="musique">Musique de fond</label>
+          <div class="avec-bouton"><select id="musique"><option value="">Aucune</option></select>
+          <button id="ecouter-musique" type="button" aria-label="Écouter la musique" title="Écouter la musique" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
+          <div class="mes-musiques"><button id="ajouter-musique" type="button">Ajouter une musique</button>
+          <button id="retirer-musique" type="button" hidden>Retirer</button></div>
+          <input id="fichier-musique" type="file" accept=".mp3,.wav,.flac,.ogg" multiple hidden></div>
+        <div id="reglage-volume"><label for="volume">Volume sous la voix</label><select id="volume">
+          <option value="discret">Discret</option><option value="moyen">Moyen</option><option value="present">Présent</option></select></div>
+        <label id="choix-attente" class="coche"><input id="attente" type="checkbox">Ajouter la musique d'attente au ZIP</label>
+        <p id="aide-musique" class="aide"></p>
+      </div>
+      <div class="actions-lot">
+        <p id="resume" class="aide"></p>
+        <button id="generer" class="principal" disabled>Générer l'audio</button>
+        <a id="telecharger" class="bouton contour" hidden>Télécharger</a>
+        <a id="telecharger-lot" class="bouton principal" hidden>Télécharger le ZIP</a>
+      </div>
+    </aside>
+  </form>
+  <section id="lecture" aria-label="Audio">
+    <button id="jouer" type="button" aria-label="Lire" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button>
+    <button id="annuler" type="button" hidden>Annuler</button>
+    <p id="etat" role="status"></p>
+    <div id="onde"><input id="position" type="range" min="0" max="1000" value="0" aria-label="Position dans l'audio" hidden></div>
+    <p id="temps"></p>
+    <audio id="lecteur"></audio>
+  </section>
+</div>
+
+<dialog id="mots" aria-labelledby="titre-mots">
+  <form id="formulaire-mots">
+    <h2 id="titre-mots">Prononciations</h2>
+    <p>Un nom ou un sigle est mal lu&nbsp;? Écris-le comme il s'entend. Exemple&nbsp;: «&nbsp;Peugeot&nbsp;» se lit «&nbsp;peujo&nbsp;».</p>
+    <div id="lignes"></div>
+    <button id="ajouter" type="button">Ajouter un mot</button>
+    <p id="erreur-mots" class="erreur" role="alert" hidden></p>
+    <div class="actions">
+      <button id="fermer-mots" type="button">Annuler</button>
+      <button class="principal">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const nombre = n => n.toLocaleString('fr-FR');
+const lecteur = $('lecteur');
+const LIRE = 'M7 4.5v15l12.5-7.5z', PAUSE = 'M6 4.5h4v15H6zM14 4.5h4v15h-4z';
+let limite = 0, enCours = null;
+let mode = 'texte', documentWord = null;  // {nom, annonces}
+let lot = null;  // le document, quand son onglet est affiché
+const audios = {texte: null, word: null};  // audio chargé dans chaque onglet : {url, hauteurs, message}
+const ACCUEIL = {texte: 'Ton audio apparaîtra ici.', word: 'Tes annonces se liront ici.'};
+let dictionnaire = 0;  // change à chaque enregistrement des prononciations
+
+function actualiser() {
+  // Le serveur compte en caractères Unicode, pas en unités UTF-16.
+  const n = [...$('texte').value].length;
+  $('compteur').textContent = limite ? `${nombre(n)} / ${nombre(limite)} caractères` : '';
+  $('compteur').classList.toggle('trop', limite > 0 && n > limite);
+  $('generer').disabled = !!enCours || !limite || !$('texte').value.trim() || n > limite;
+  $('resume').textContent = '';
+  for (const b of document.querySelectorAll('[name=mode]')) b.disabled = !!enCours;
+  if (lot) actualiserLot();
+  else if (mode === 'word') $('generer').disabled = true;
+}
+function etat(message, erreur = false) {
+  $('etat').textContent = message;
+  $('etat').classList.toggle('erreur', erreur);
+}
+async function demander(adresse, options = {}) {
+  let r;
+  try {
+    r = await fetch(adresse, typeof options.body === 'string' ? {...options, headers: {'Content-Type': 'application/json'}} : options);
+  } catch (err) {
+    throw err.name === 'AbortError' ? err : new Error("L'application ne répond plus. Relance-la.");
+  }
+  if (r.ok) return r;
+  const detail = (await r.json().catch(() => ({}))).detail;
+  throw new Error(typeof detail === 'string' ? detail : "Une erreur est survenue. Réessaie, ou relance l'application.");
+}
+
+// --- L'onde
+const BARRES = 72;
+const barres = Array.from({length: BARRES}, () => $('onde').insertBefore(document.createElement('i'), $('position')));
+const dessiner = hauteurs => barres.forEach((b, i) => { b.style.height = `${Math.max(5, hauteurs[i] * 100)}%`; });
+const remplir = fraction => barres.forEach((b, i) => b.classList.toggle('lu', i < Math.round(fraction * BARRES)));
+const auRepos = barres.map((_, i) => .16 + .5 * Math.abs(Math.sin(i * .55) * Math.sin(i * .17 + .6)));
+
+async function volumes(audio) {
+  // 8 kHz suffisent pour dessiner et ménagent la mémoire sur un long audio.
+  const son = (await new OfflineAudioContext(1, 1, 8000).decodeAudioData(await audio.arrayBuffer())).getChannelData(0);
+  const pas = son.length / BARRES;
+  const v = barres.map((_, i) => {
+    let somme = 0, n = 0;
+    for (let k = Math.floor(i * pas); k < (i + 1) * pas && k < son.length; k += 4) { somme += son[k] ** 2; n++; }
+    return Math.sqrt(somme / (n || 1));
+  });
+  const max = Math.max(...v) || 1;
+  return v.map(x => x / max);
+}
+
+// --- Le lecteur
+const duree = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function suivre() {
+  if (enCours || !audios[mode] || !isFinite(lecteur.duration)) return;
+  const fraction = lecteur.currentTime / lecteur.duration || 0;
+  remplir(fraction);
+  $('position').value = fraction * 1000;
+  $('position').setAttribute('aria-valuetext', `${duree(lecteur.currentTime)} sur ${duree(lecteur.duration)}`);
+  $('temps').textContent = `${duree(lecteur.currentTime)} / ${duree(lecteur.duration)}`;
+}
+function bouton() {
+  $('jouer').setAttribute('aria-label', lecteur.paused ? 'Lire' : 'Mettre en pause');
+  $('jouer').querySelector('path').setAttribute('d', lecteur.paused ? LIRE : PAUSE);
+}
+for (const e of ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked']) lecteur.addEventListener(e, suivre);
+for (const e of ['play', 'pause', 'ended']) lecteur.addEventListener(e, bouton);
+$('jouer').addEventListener('click', () => lecteur.paused ? lecteur.play().catch(() => {}) : lecteur.pause());
+$('position').addEventListener('input', () => {
+  if (isFinite(lecteur.duration)) lecteur.currentTime = $('position').value / 1000 * lecteur.duration;
+});
+
+function afficher() {
+  const pret = !enCours && !!audios[mode];
+  $('annuler').hidden = !enCours;
+  $('jouer').hidden = !!enCours;
+  $('jouer').disabled = !pret;
+  $('position').hidden = !pret;
+  $('telecharger').hidden = !pret || mode === 'word';
+  $('temps').textContent = '';
+  if (!enCours) { remplir(0); suivre(); }
+  actualiser();
+}
+
+// --- La génération
+$('texte').addEventListener('input', actualiser);
+$('texte').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !$('generer').disabled) $('formulaire').requestSubmit();
+});
+$('vitesse').addEventListener('input', () => {
+  $('valeur-vitesse').textContent = Number($('vitesse').value).toLocaleString('fr-FR') + '×';
+});
+
+const nouvelId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('');
+
+function avancer(fraction, debut) {
+  remplir(fraction);
+  const reste = (Date.now() - debut) / 1000 * (1 - fraction) / fraction;
+  $('temps').textContent = !fraction ? '' : `${Math.floor(fraction * 100)} %` + (reste < 2 ? '' :
+    reste < 90 ? `, encore ${Math.ceil(reste / 5) * 5} s environ` : `, encore ${Math.round(reste / 60)} min environ`);
+}
+
+// « avant » et « part » situent cette génération dans un ensemble plus long, commencé à « debut ».
+function progression(id, message = 'Génération en cours…', avant = 0, part = 1, debut = Date.now()) {
+  let occupe = false;
+  return setInterval(async () => {
+    if (occupe) return;
+    occupe = true;
+    try {
+      const fraction = avant + part * (await (await demander(`/api/synthese/${id}`)).json()).fraction;
+      if (enCours?.id !== id || !fraction) return;
+      etat(message);
+      avancer(fraction, debut);
+    } catch { /* la demande principale signale l'erreur */ } finally { occupe = false; }
+  }, 500);
+}
+
+async function charger(audio, message) {
+  const hauteurs = await volumes(audio).catch(() => auRepos);
+  oublierAudio();
+  audios[mode] = {url: URL.createObjectURL(audio), hauteurs, message};
+  poserAudio();
+}
+function poserAudio() {
+  lecteur.pause();
+  const a = audios[mode];
+  dessiner(a ? a.hauteurs : auRepos);
+  if (a) lecteur.src = a.url; else lecteur.removeAttribute('src');
+}
+function oublierAudio() {
+  lecteur.pause();
+  if (audios[mode]) URL.revokeObjectURL(audios[mode].url);
+  audios[mode] = null;
+}
+
+$('formulaire').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (enCours) return;
+  if (lot) return genererLot(lot.annonces.filter(aFaire));
+  const id = nouvelId();
+  const arret = new AbortController();
+  const format = document.querySelector('[name=format]:checked').value;
+  lecteur.pause();
+  enCours = {id, arret};
+  afficher();
+  remplir(0);
+  etat('Préparation de la voix…');
+  const minuteur = progression(id);
+  let message = 'Audio prêt.', erreur = false, nouveau = false;
+  try {
+    const r = await demander('/api/synthese', {
+      method: 'POST', signal: arret.signal,
+      body: JSON.stringify({id, texte: $('texte').value, voix: $('voix').value, vitesse: Number($('vitesse').value), format}),
+    });
+    const audio = await r.blob();
+    await charger(audio, 'Audio prêt.');
+    $('telecharger').href = audios.texte.url;
+    $('telecharger').download = `voix.${format}`;
+    $('telecharger').textContent = `Télécharger le ${format.toUpperCase()}`;
+    nouveau = true;
+  } catch (err) {
+    erreur = err.name !== 'AbortError';
+    message = erreur ? err.message : audios[mode] ? "Génération annulée. L'audio précédent est toujours là." : 'Génération annulée.';
+  } finally {
+    clearInterval(minuteur);
+    enCours = null;
+    afficher();
+    etat(message, erreur);
+  }
+  if (nouveau) lecteur.play().catch(() => {});
+});
+
+function annuler() {
+  if (!enCours) return;
+  fetch(`/api/synthese/${enCours.id}`, {method: 'DELETE', keepalive: true}).catch(() => {});
+  enCours.arret.abort();
+}
+$('annuler').addEventListener('click', () => { annuler(); (lot ? $('generer') : $('texte')).focus(); });
+addEventListener('pagehide', annuler);  // page fermée ou rechargée : inutile de continuer
+
+// Dans la fenêtre de l'application, c'est elle qui demande où enregistrer le fichier.
+for (const lien of [$('telecharger'), $('telecharger-lot')]) lien.addEventListener('click', async e => {
+  if (!window.pywebview?.api) return;
+  e.preventDefault();
+  try {
+    if (await window.pywebview.api.enregistrer(lien.download, lien.dataset.noms || '', lien.dataset.musique || '')) etat('Fichier enregistré.');
+  } catch { etat("Le fichier n'a pas pu être enregistré.", true); }
+});
+
+// --- Les annonces d'un fichier Word
+const accord = (n, mot) => `${nombre(n)} ${mot}${n > 1 ? 's' : ''}`;
+const champsDe = texte => Array.from(texte.matchAll(/\[([^\[\]]+)\]/g), m => m[1]);
+const valeurs = a => Array.from(a.ligne.querySelectorAll('.champs input'), c => c.value.trim());
+// Pas de musique sur une annonce découpée : elle serait hachée à chaque intervention du robot.
+const decoupee = a => valeurs(a).some(v => !v);
+const musiqueDe = a => $('musique').value && a.musique.checked && !decoupee(a) ? [$('musique').value, $('volume').value] : [];
+// Une annonce est à refaire dès que son texte ou un réglage a changé.
+const empreinte = a => JSON.stringify([a.zone.value.trim(), valeurs(a), $('voix').value, $('vitesse').value, dictionnaire, ...musiqueDe(a)]);
+const aFaire = a => a.coche.checked && !!a.zone.value.trim() && a.faite !== empreinte(a);
+
+function actualiserLot() {
+  const cochees = lot.annonces.filter(a => a.coche.checked), reste = cochees.filter(aFaire).length;
+  const vides = cochees.filter(a => !a.zone.value.trim()).length;
+  const cochables = lot.annonces.filter(a => !a.doublon).length;
+  $('tout').checked = cochees.length > 0 && cochees.length === cochables;
+  $('tout').indeterminate = cochees.length > 0 && cochees.length < cochables;
+  $('nombre-cochees').textContent = cochees.length === lot.annonces.length ? accord(cochees.length, 'annonce') : `${cochees.length} sur ${accord(lot.annonces.length, 'annonce')}`;
+  $('generer').textContent = reste ? `Générer ${accord(reste, 'annonce')}` : 'Tout est prêt';
+  if (!reste && (!cochees.length || vides)) $('generer').textContent = 'Rien à générer';
+  $('generer').disabled = !!enCours || !limite || !reste;
+  const ambiance = $('musique').value;
+  $('ecouter-musique').disabled = !!enCours || !ambiance;
+  $('ajouter-musique').disabled = $('retirer-musique').disabled = !!enCours;
+  $('retirer-musique').hidden = !$('musique').selectedOptions[0]?.dataset.perso;
+  $('reglage-volume').hidden = $('choix-attente').hidden = !ambiance;
+  $('volume').disabled = $('attente').disabled = !!enCours;
+  const attente = $('attente').checked ? ambiance : '';
+  $('aide-musique').textContent = ambiance
+    ? `En fond sur ${accord(cochees.filter(a => musiqueDe(a).length).length, 'annonce')}. Ouvre une annonce pour changer.` : '';
+  const avecChamps = cochees.filter(decoupee).length;
+  $('resume').textContent = `${accord(cochees.filter(a => a.fichiers.length && !aFaire(a)).length, 'prête')}, ${nombre(reste)} à générer`
+    + (avecChamps ? `, ${accord(avecChamps, 'découpée')}` : '') + '. WAV 8 kHz mono.';
+  // Le ZIP n'est proposé que complet et à jour.
+  const pretes = cochees.filter(a => a.fichiers.length), nb = pretes.reduce((n, a) => n + a.fichiers.length, attente ? 1 : 0);
+  $('telecharger-lot').hidden = !!enCours || reste > 0 || !pretes.length;
+  $('telecharger-lot').textContent = `Télécharger le ZIP (${nombre(nb)})`;
+  $('telecharger-lot').download = `${lot.nom.replace(/\.docx$/i, '')}.zip`;
+  $('telecharger-lot').dataset.noms = pretes.map(a => a.nom).join(',');
+  $('telecharger-lot').dataset.musique = attente;
+  $('telecharger-lot').href = `/api/lot.zip?noms=${encodeURIComponent($('telecharger-lot').dataset.noms)}&musique=${attente}`;
+  for (const a of lot.annonces) {
+    a.ligne.classList.toggle('ignoree', !a.coche.checked);
+    a.refaire.textContent = a.fichiers.length ? 'Refaire' : 'Générer';
+    a.refaire.disabled = !!enCours || !a.zone.value.trim() || a.doublon;
+    const vide = decoupee(a), perimee = a.fichiers.length && a.faite !== empreinte(a);
+    a.musique.parentElement.hidden = !ambiance || vide;
+    const vides = valeurs(a).filter(v => !v).length;
+    const [libelle, classe] = a === enCours?.annonce ? ['En cours', ''] : a.doublon ? ['Doublon', 'probleme']
+      : a.erreur ? ['Échec', 'probleme'] : !a.zone.value.trim() ? ['Texte manquant', 'probleme'] : perimee ? ['À refaire', '']
+      : a.fichiers.length ? [a.fichiers.length > 1 ? `Prête, ${a.fichiers.length} fichiers` : 'Prête', 'prete']
+      : vides ? [accord(vides, 'champ'), 'champ'] : ['À générer', ''];
+    a.etiquette.textContent = libelle;
+    a.etiquette.className = `etiquette ${classe}`;
+    a.lire.hidden = !a.fichiers.length;
+    a.lire.disabled = !!enCours;
+    a.note.className = a.erreur || a.doublon ? 'note erreur' : 'note';
+    a.note.textContent = a.doublon ? 'Ce nom de fichier est déjà utilisé plus haut dans le document : annonce ignorée.'
+      : a.erreur ? a.erreur : !a.zone.value.trim() ? 'Aucun texte entre guillemets trouvé. Écris-le ici.'
+      : vide ? "Champ vide : le robot le dira pendant l'appel, et l'annonce sera découpée autour."
+      : perimee ? 'Modifiée depuis la dernière génération.' : '';
+    a.note.hidden = !a.note.textContent;
+  }
+}
+function resumer(a) {
+  // Le texte sur une ligne, champs surlignés ; ouvert, le titre suffit puisque le texte est juste dessous.
+  const ouverte = a.ligne.classList.contains('ouverte');
+  a.apercu.replaceChildren(...(ouverte ? [a.titre] : a.zone.value.split(/(\[[^\[\]]+\])/).map((m, i) => {
+    if (i % 2 === 0) return m;
+    const champ = document.createElement('mark');
+    champ.textContent = m.slice(1, -1);
+    return champ;
+  })));
+}
+function ouvrir(a, oui = true) {
+  for (const b of lot.annonces) {
+    const ouverte = b === a && oui;
+    if (b.ligne.classList.contains('ouverte') === ouverte) continue;
+    b.ligne.classList.toggle('ouverte', ouverte);
+    b.detail.hidden = !ouverte;
+    b.ouvrir.setAttribute('aria-expanded', ouverte);
+    resumer(b);
+  }
+  if (oui) { ajuster(a.zone); a.ligne.scrollIntoView({block: 'nearest'}); }
+}
+const ajuster = zone => { zone.style.height = 'auto'; zone.style.height = `${zone.scrollHeight + 2}px`; };
+
+function dessinerChamps(a) {
+  const noms = champsDe(a.zone.value);
+  if (JSON.stringify(noms) === a.champs.dataset.noms) return;
+  const avant = valeurs(a);
+  a.champs.dataset.noms = JSON.stringify(noms);
+  a.champs.replaceChildren(...noms.map((nom, i) => {
+    const etiquette = document.createElement('label'), champ = document.createElement('input');
+    champ.type = 'text';
+    champ.maxLength = 500;
+    champ.value = avant[i] || '';
+    etiquette.append(nom, champ);
+    return etiquette;
+  }));
+  a.champs.hidden = !noms.length;
+}
+function dessinerFichiers(a) {
+  a.sons.replaceChildren(...a.fichiers.map(f => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${f.fichier} (${f.duree.toLocaleString('fr-FR', {maximumFractionDigits: 1})} s)`;
+    b.title = f.texte;
+    b.addEventListener('click', () => ecouter(a, f.fichier));
+    return b;
+  }));
+}
+async function ecouter(a, fichier) {
+  if (enCours) return;
+  try {
+    await charger(await (await demander(`/api/annonces/${a.nom}/${fichier}`)).blob(), fichier);
+    afficher();
+    etat(fichier);
+    lecteur.play().catch(() => {});
+  } catch (err) { etat(err.message, true); }
+}
+function creerLigne(a) {
+  const ligne = document.createElement('div');
+  ligne.className = 'annonce';
+  ligne.innerHTML = `<div class="ligne-annonce"><input type="checkbox">
+      <button type="button" class="ouvrir" aria-expanded="false"><strong></strong><span></span></button>
+      <em class="etiquette modifiee" style="font-style:normal" hidden></em><em class="etiquette" style="font-style:normal"></em>
+      <button type="button" class="lire" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
+    <div class="detail" hidden><textarea rows="1"></textarea><div class="champs"></div><p class="note"></p>
+      <div class="pied-annonce"><div class="fichiers"></div>
+        <label class="avec-musique"><input type="checkbox">Musique</label><button type="button" class="refaire contour"></button></div></div>`;
+  const q = s => ligne.querySelector(s);
+  Object.assign(a, {ligne, coche: q('input'), zone: q('textarea'), champs: q('.champs'), note: q('.note'), detail: q('.detail'),
+    ouvrir: q('.ouvrir'), apercu: q('.ouvrir span'), etiquette: q('.etiquette:not(.modifiee)'), lire: q('.lire'),
+    sons: q('.fichiers'), refaire: q('.refaire'), musique: q('.avec-musique input'), fichiers: [], faite: '', erreur: ''});
+  q('strong').textContent = a.nom;
+  a.modifiee = !!a.statut && !/^(conserv|inchang)/i.test(a.statut);
+  q('.modifiee').hidden = !a.modifiee;
+  q('.modifiee').textContent = a.statut.toLowerCase().replace(/^./, c => c.toUpperCase());
+  a.lire.setAttribute('aria-label', `Écouter ${a.nom}`);
+  a.ouvrir.addEventListener('click', () => ouvrir(a, !ligne.classList.contains('ouverte')));
+  a.lire.addEventListener('click', () => ecouter(a, a.fichiers[0].fichier));
+  a.musique.checked = /^(ACC|ATT)/i.test(a.nom);  // l'accueil et l'attente ; un menu doit rester bien compréhensible
+  a.coche.checked = !a.doublon;
+  a.coche.disabled = a.doublon;
+  a.coche.setAttribute('aria-label', `Inclure ${a.nom}`);
+  a.zone.setAttribute('aria-label', `Texte de ${a.nom}`);
+  a.zone.maxLength = limite;
+  a.zone.value = a.texte;
+  dessinerChamps(a);
+  resumer(a);
+  ligne.addEventListener('input', () => { a.erreur = ''; if (!a.detail.hidden) ajuster(a.zone); dessinerChamps(a); actualiser(); });
+  a.refaire.addEventListener('click', () => genererLot([a]));
+  return ligne;
+}
+
+async function genererLot(aGenerer) {
+  if (enCours || !aGenerer.length) return;
+  const total = aGenerer.reduce((n, a) => n + a.zone.value.length, 0), debut = Date.now();
+  const [voix, vitesse] = [$('voix').value, Number($('vitesse').value)], reglages = {voix, vitesse};
+  let faits = 0, reussies = 0, annulee = false;
+  oublierAudio();
+  poserAudio();
+  // Le texte ne change pas pendant qu'on le lit.
+  const verrouiller = oui => { $('annonces').inert = oui; $('voix').disabled = $('vitesse').disabled = $('musique').disabled = oui; };
+  for (const [i, a] of aGenerer.entries()) {
+    const id = nouvelId(), arret = new AbortController(), part = a.zone.value.length / total;
+    const message = aGenerer.length > 1 ? `Annonce ${i + 1} sur ${aGenerer.length} : ${a.nom}` : `Génération de ${a.nom}…`;
+    enCours = {id, arret, annonce: a};
+    verrouiller(true);
+    afficher();
+    avancer(faits, debut);
+    etat(message);
+    a.ligne.classList.add('en-cours');
+    a.ligne.scrollIntoView({block: 'nearest'});
+    const minuteur = progression(id, message, faits, part, debut), marque = empreinte(a);
+    const [musique = '', volume = 'discret'] = musiqueDe(a);
+    try {
+      const r = await demander('/api/annonces', {method: 'POST', signal: arret.signal,
+        body: JSON.stringify({id, nom: a.nom, texte: a.zone.value, champs: valeurs(a), musique, volume, ...reglages})});
+      a.fichiers = await r.json();
+      a.faite = marque;
+      a.erreur = '';
+      reussies++;
+      dessinerFichiers(a);
+    } catch (err) {
+      if (err.name === 'AbortError') annulee = true; else a.erreur = err.message;
+    } finally {
+      clearInterval(minuteur);
+      a.ligne.classList.remove('en-cours');
+    }
+    faits += part;
+    if (annulee) break;
+  }
+  enCours = null;
+  verrouiller(false);
+  afficher();
+  const rates = aGenerer.filter(a => a.erreur).length;
+  if (annulee) etat(`Génération arrêtée. ${accord(reussies, 'annonce')} déjà ${reussies > 1 ? 'prêtes' : 'prête'}, le reste peut être repris.`);
+  else if (rates) etat(`${accord(rates, 'annonce')} en échec. Le détail est dans la liste.`, true);
+  else if (aGenerer.length === 1) ecouter(aGenerer[0], aGenerer[0].fichiers[0].fichier);
+  else etat(`${accord(reussies, 'annonce')} ${reussies > 1 ? 'prêtes' : 'prête'}.`);
+}
+
+function basculer(nouveau) {
+  mode = nouveau;
+  lot = mode === 'word' ? documentWord : null;
+  document.querySelector(`[name=mode][value=${mode}]`).checked = true;
+  $('texte').hidden = $('compteur').hidden = $('format-texte').hidden = mode === 'word';
+  $('annonces').hidden = !lot;
+  $('sans-document').hidden = mode !== 'word' || !!lot;
+  $('reglages-musique').hidden = !lot;
+  $('telecharger-lot').hidden = true;
+  $('generer').textContent = mode === 'word' ? 'Générer les annonces' : "Générer l'audio";
+  poserAudio();
+  afficher();
+  etat(audios[mode]?.message || ACCUEIL[mode]);
+}
+for (const b of document.querySelectorAll('[name=mode]')) b.addEventListener('change', () => basculer(b.value));
+async function importer(fichier) {
+  if (!fichier || enCours) return;
+  etat('Lecture du document…');
+  try {
+    const r = await fetch('/api/document', {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: fichier})
+      .catch(() => { throw new Error("L'application ne répond plus. Relance-la."); });
+    const contenu = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(contenu.detail || "Ce document n'a pas pu être lu.");
+    basculer('word');
+    oublierAudio();
+    lot = documentWord = {nom: fichier.name, annonces: contenu};
+    $('liste').replaceChildren(...lot.annonces.map(creerLigne));
+    $('nom-document').textContent = fichier.name;
+    $('modifiees').hidden = !lot.annonces.some(a => a.modifiee);
+    basculer('word');
+    $('liste').scrollTop = 0;
+    const aVoir = lot.annonces.filter(a => a.doublon || !a.texte).length, champs = lot.annonces.filter(a => champsDe(a.texte).length).length;
+    etat(`${accord(lot.annonces.length, 'annonce')} ${lot.annonces.length > 1 ? 'trouvées' : 'trouvée'}.`
+      + (champs ? ` ${champs} avec des champs à compléter.` : '') + (aVoir ? ` ${aVoir} à vérifier.` : ''));
+  } catch (err) { etat(err.message, true); }
+}
+$('importer').addEventListener('click', () => $('fichier-word').click());
+$('fichier-word').addEventListener('change', () => { importer($('fichier-word').files[0]); $('fichier-word').value = ''; });
+$('fermer-document').addEventListener('click', () => $('fichier-word').click());
+$('tout').addEventListener('change', () => {
+  lot.annonces.forEach(a => { a.coche.checked = $('tout').checked && !a.doublon; });
+  actualiser();
+});
+$('modifiees').addEventListener('click', () => {
+  lot.annonces.forEach(a => { a.coche.checked = a.modifiee && !a.doublon; });
+  actualiser();
+});
+$('ecouter-musique').addEventListener('click', async () => {
+  try {
+    await charger(await (await demander(`/api/musiques/${$('musique').value}`)).blob(), $('musique').selectedOptions[0].text);
+    afficher();
+    etat($('musique').selectedOptions[0].text);
+    lecteur.play().catch(() => {});
+  } catch (err) { etat(err.message, true); }
+});
+function remplirChoix(liste, choix) {
+  liste.querySelectorAll('optgroup').forEach(g => g.remove());
+  let groupe = null;
+  for (const v of choix) {
+    if (groupe?.label !== v.groupe) {
+      groupe = document.createElement('optgroup');
+      groupe.label = v.groupe;
+      liste.append(groupe);
+    }
+    const option = new Option(v.nom, v.id);
+    if (v.perso) option.dataset.perso = 'oui';
+    groupe.append(option);
+  }
+}
+function remplirMusiques(musiques, choisie) {
+  remplirChoix($('musique'), musiques);
+  $('musique').value = choisie;
+  actualiser();
+}
+$('ajouter-musique').addEventListener('click', () => $('fichier-musique').click());
+async function ajouterMusiques(fichiers) {
+  if (enCours) return;
+  let ajoutees = 0;
+  const erreurs = [];
+  $('ajouter-musique').disabled = true;
+  for (const f of fichiers) {
+    etat(`Préparation de ${f.name}…`);
+    const nom = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 100) || 'Musique';
+    try {
+      const r = await (await demander(`/api/musiques?nom=${encodeURIComponent(nom)}`,
+        {method: 'POST', headers: {'Content-Type': 'application/octet-stream', 'X-Application': 'texte-en-voix'}, body: f})).json();
+      remplirMusiques(r.musiques, r.id);
+      ajoutees++;
+    } catch (err) { erreurs.push(`${f.name} : ${err.message}`); }
+  }
+  actualiser();
+  etat([ajoutees ? `${accord(ajoutees, 'musique')} ${ajoutees > 1 ? 'ajoutées' : 'ajoutée'}.` : '', ...erreurs].filter(Boolean).join(' '), erreurs.length > 0);
+}
+$('fichier-musique').addEventListener('change', () => { const f = [...$('fichier-musique').files]; $('fichier-musique').value = ''; ajouterMusiques(f); });
+$('retirer-musique').addEventListener('click', async () => {
+  const nom = $('musique').selectedOptions[0].text;
+  try {
+    remplirMusiques((await (await demander(`/api/musiques/${$('musique').value}`, {method: 'DELETE'})).json()).musiques, '');
+    etat(`${nom} est retirée de l'application.`);
+  } catch (err) { etat(err.message, true); }
+});
+for (const id of ['voix', 'vitesse', 'musique', 'volume', 'attente']) $(id).addEventListener('change', actualiser);
+addEventListener('resize', () => lot?.annonces.forEach(a => { if (!a.detail.hidden) ajuster(a.zone); }));
+
+// Le fichier peut aussi être glissé n'importe où dans la fenêtre.
+const porteFichier = e => e.dataTransfer?.types.includes('Files');
+addEventListener('dragover', e => { if (porteFichier(e)) { e.preventDefault(); document.body.classList.toggle('depot', !enCours); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('depot'); });
+addEventListener('drop', e => {
+  if (!porteFichier(e)) return;
+  e.preventDefault();
+  document.body.classList.remove('depot');
+  const sons = [...e.dataTransfer.files].filter(f => /\.(mp3|wav|flac|ogg)$/i.test(f.name));
+  if (sons.length && lot) ajouterMusiques(sons); else importer(e.dataTransfer.files[0]);
+});
+
+// --- Les prononciations
+function erreurMots(message = '') {
+  $('erreur-mots').textContent = message;
+  $('erreur-mots').hidden = !message;
+}
+function ajouterLigne(mot = '', lecture = '') {
+  const ligne = document.createElement('div');
+  ligne.className = 'ligne';
+  ligne.innerHTML = `<input type="text" maxlength="100" aria-label="Mot" placeholder="Mot">
+    <input type="text" maxlength="100" aria-label="Se lit" placeholder="Se lit">
+    <button type="button">Écouter</button><button type="button">Supprimer</button>`;
+  const [champMot, champLecture, ecouter, supprimer] = ligne.children;
+  champMot.value = mot;
+  champLecture.value = lecture;
+  supprimer.addEventListener('click', () => { ligne.remove(); $('ajouter').focus(); });
+  ecouter.addEventListener('click', async () => {
+    const texte = champLecture.value.trim() || champMot.value.trim();
+    if (!texte) return;
+    if (enCours) return erreurMots("Attends la fin de la génération en cours pour écouter.");
+    erreurMots();
+    ecouter.disabled = true;
+    try {
+      const r = await demander('/api/synthese', {method: 'POST', body: JSON.stringify({texte, voix: $('voix').value, essai: true})});
+      const essai = URL.createObjectURL(await r.blob());
+      const son = new Audio(essai);
+      son.onended = () => URL.revokeObjectURL(essai);
+      lecteur.pause();
+      await son.play();
+    } catch (err) { erreurMots(err.message); } finally { ecouter.disabled = false; }
+  });
+  $('lignes').append(ligne);
+  return champMot;
+}
+$('ouvrir-mots').addEventListener('click', async () => {
+  try {
+    const entrees = Object.entries(await (await demander('/api/prononciations')).json());
+    $('lignes').replaceChildren();
+    erreurMots();
+    entrees.forEach(([mot, lecture]) => ajouterLigne(mot, lecture));
+    if (!entrees.length) ajouterLigne();
+    $('mots').showModal();
+  } catch (err) { etat(err.message, true); }
+});
+$('ajouter').addEventListener('click', () => ajouterLigne().focus());
+$('fermer-mots').addEventListener('click', () => $('mots').close());
+$('formulaire-mots').addEventListener('submit', async e => {
+  e.preventDefault();
+  const entrees = new Map();
+  for (const ligne of $('lignes').children) {
+    const mot = ligne.children[0].value.trim(), lecture = ligne.children[1].value.trim();
+    if (!mot && !lecture) continue;
+    if (!mot || !lecture) {
+      ligne.children[mot ? 1 : 0].focus();
+      return erreurMots('Remplis les deux cases, ou supprime la ligne.');
+    }
+    if (entrees.has(mot)) {
+      ligne.children[0].focus();
+      return erreurMots(`« ${mot} » est déjà dans la liste.`);
+    }
+    entrees.set(mot, lecture);
+  }
+  try {
+    await demander('/api/prononciations', {method: 'PUT', body: JSON.stringify(Object.fromEntries(entrees))});
+    $('mots').close();
+    dictionnaire++;
+    actualiser();
+    if (!enCours) etat('Prononciations enregistrées. Elles serviront à la prochaine génération.');
+  } catch (err) { erreurMots(err.message); }
+});
+
+$('quitter').addEventListener('click', async () => {
+  lecteur.pause();
+  await fetch('/api/quitter', {method: 'POST', headers: {'X-Application': 'texte-en-voix'}}).catch(() => {});
+  $('application').innerHTML = "<div class=\"fin\"><h1>Texte en voix</h1><p>L'application est fermée. Tu peux fermer cet onglet.</p></div>";
+});
+
+// --- La mise à jour
+let lancee = false;  // redémarrage demandé depuis cette page
+let majPrete = false;
+async function suivreMaj() {
+  let m;
+  try { m = await (await demander('/api/maj')).json(); }
+  catch {
+    if (lancee) finMaj();
+    return;
+  }
+  const active = !['rien', 'disponible', 'prete'].includes(m.etape);
+  $('maj').hidden = m.etape === 'rien' && !m.erreur;
+  $('texte-maj').textContent = {
+    telechargement: `Téléchargement de la version ${m.version} : ${Math.floor(m.fraction * 100)} %. Tu peux continuer à travailler.`,
+    installation: `Installation de la version ${m.version}…`,
+    prete: `La version ${m.version} est prête. Redémarre quand tu veux.`,
+    redemarrage: "L'application redémarre…",
+  }[m.etape] || m.erreur || `La version ${m.version} est disponible.`;
+  $('progres-maj').hidden = m.etape !== 'telechargement';
+  $('progres-maj').value = m.fraction;
+  $('lancer-maj').hidden = active || m.etape === 'rien';
+  $('lancer-maj').textContent = m.etape === 'prete' ? 'Redémarrer' : m.erreur ? 'Réessayer' : 'Mettre à jour';
+  majPrete = m.etape === 'prete';
+  $('page-maj').hidden = active || !m.erreur;
+  $('page-maj').href = m.page;
+  if (m.etape === 'redemarrage') return finMaj();
+  if (active) setTimeout(suivreMaj, 500);
+}
+function finMaj() {
+  lecteur.pause();
+  $('application').innerHTML = "<div class=\"fin\"><h1>Mise à jour</h1><p>L'application redémarre. Cela peut prendre une minute ou deux. Tu peux fermer cet onglet.</p></div>";
+}
+$('lancer-maj').addEventListener('click', async () => {
+  if (majPrete && enCours) return etat('Attends la fin de la génération, ou annule-la.', true);
+  const pretes = documentWord?.annonces.some(a => a.fichiers.length) || audios.texte;
+  if (majPrete && pretes && !confirm("Les audios que tu n'as pas téléchargés seront perdus. Redémarrer maintenant ?")) return;
+  try {
+    await demander('/api/maj', {method: 'POST', headers: {'X-Application': 'texte-en-voix'}});
+    lancee = majPrete;
+  } catch (err) { etat(err.message, true); }
+  suivreMaj();
+});
+suivreMaj();
+
+dessiner(auRepos);
+etat(ACCUEIL.texte);
+fetch('/api/config').then(r => r.json()).then(c => {
+  limite = c.limite;
+  document.querySelector('h1').title = `Version ${c.version}`;
+  $('quitter').hidden = !c.quitter;
+  remplirChoix($('voix'), c.voix);
+  remplirMusiques(c.musiques, '');
+}).catch(() => etat("Impossible de charger les voix. Relance l'application.", true));
+</script>
+</body>
+</html>

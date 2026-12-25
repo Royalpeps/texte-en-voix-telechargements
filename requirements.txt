@@ -1,0 +1,8 @@
+piper-tts==1.9.2
+soundfile==0.14.0
+fastapi==0.168.4
+uvicorn==0.58.0
+requests>=2.32
+sherpa-onnx==1.13.8
+pocket-tts==4.0.1
+tokenizers==0.23.3

@@ -1,0 +1,10 @@
+.venv/
+voices/
+__pycache__/
+.pytest_cache/
+*.zip
+.outils/
+.python/
+build/
+dist/
+.DS_Store
