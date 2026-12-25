@@ -69,7 +69,8 @@ fieldset { margin:0; padding:0; border:0; }
 .avec-bouton svg { width:18px; height:18px; fill:currentColor; }
 .reglages .coche { display:flex; align-items:center; gap:10px; min-height:32px; margin:0; font-size:.9375rem; font-weight:400; line-height:1.35; cursor:pointer; }
 .aide { margin:0; font-size:.875rem; color:var(--doux); }
-.actions-lot { display:grid; gap:10px; margin-top:auto; }
+/* Toujours visibles, même quand les réglages défilent. */
+.actions-lot { display:grid; gap:10px; position:sticky; bottom:-20px; margin:auto -20px -20px; padding:12px 20px 20px; background:var(--zone); }
 .actions-lot > * { width:100%; min-height:48px; }
 
 .barre { display:flex; align-items:center; gap:4px 12px; padding:6px 12px 6px 20px; border-bottom:1px solid var(--trait); }
@@ -143,6 +144,7 @@ dialog .erreur { margin:12px 0 0; color:var(--erreur); }
   #application { height:auto; min-height:100%; }
   #formulaire { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(320px,55vh) auto; }
   .reglages { overflow:visible; }
+  .actions-lot { position:static; }
   #lecture { position:sticky; bottom:0; flex-wrap:wrap; gap:8px 14px; }
   #onde { order:3; flex-basis:100%; height:36px; }
   #etat { flex:1; }
