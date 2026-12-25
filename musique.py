@@ -162,19 +162,29 @@ def attente(id: str) -> bytes:
     return _en_wav(boucle(id) * NIVEAU_SEUL)
 
 
-def habiller(voix: bytes, id: str, volume: str) -> tuple[bytes, float]:
-    """Ajoute la musique à une annonce : intro seule, fond discret sous la voix, puis fin en fondu."""
-    parole, taux = sf.read(io.BytesIO(voix))
-    assert taux == TAUX
-    total = round((INTRO + FIN) * TAUX) + len(parole)
-    musique = np.resize(boucle(id), total)
-    t = np.arange(total) / TAUX
-    fin_voix = INTRO + len(parole) / TAUX
-    fond = VOLUMES[volume] * 0.1
-    niveau = np.interp(t, [0, .3, INTRO - TRANSITION, INTRO, fin_voix, fin_voix + TRANSITION, fin_voix + FIN],
-                       [0, NIVEAU_SEUL, NIVEAU_SEUL, fond, fond, NIVEAU_SEUL * .8, 0])
-    son = musique * niveau
-    debut = round(INTRO * TAUX)
+def _au_taux(id: str, taux: int) -> np.ndarray:
+    son = boucle(id)
+    if taux != TAUX:
+        n = round(len(son) * taux / TAUX)
+        son = np.fft.irfft(np.fft.rfft(son), n) * n / len(son)
+    return son.astype(np.float32)
+
+
+def habiller(voix: bytes, id: str, volume: str, format: str = "wav") -> tuple[bytes, float]:
+    """Ajoute la musique à un audio : intro seule, fond discret sous la voix, puis fin en fondu."""
+    parole, taux = sf.read(io.BytesIO(voix), dtype="float32")
+    audible = parole[np.abs(parole) > .01]
+    niveau_voix = np.sqrt(np.mean(audible ** 2)) if len(audible) else .1
+    seule, fond = NIVEAU_SEUL * niveau_voix / .1, VOLUMES[volume] * niveau_voix
+    son = np.resize(_au_taux(id, taux), round((INTRO + FIN) * taux) + len(parole))
+    fin_voix = INTRO + len(parole) / taux
+    for i in range(0, len(son), 1 << 20):  # par morceaux : un long texte prendrait trop de mémoire
+        t = np.arange(i, min(i + (1 << 20), len(son))) / taux
+        son[i:i + len(t)] *= np.interp(t, [0, .3, INTRO - TRANSITION, INTRO, fin_voix, fin_voix + TRANSITION, fin_voix + FIN],
+                                       [0, seule, seule, fond, fond, seule * .8, 0])
+    debut = round(INTRO * taux)
     son[debut:debut + len(parole)] += parole
-    pointe = np.abs(son).max()
-    return _en_wav(son * min(1, .97 / pointe)), total / TAUX
+    son *= min(1, .97 / max(son.max(), -son.min()))
+    sortie = io.BytesIO()
+    sf.write(sortie, son, taux, format=format.upper())
+    return sortie.getvalue(), len(son) / taux

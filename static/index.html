@@ -210,7 +210,7 @@ dialog .erreur { margin:12px 0 0; color:var(--erreur); }
           <label title="Léger, lisible partout"><input type="radio" name="format" value="mp3" checked><span>MP3</span></label>
           <label title="Sans perte, pour le montage"><input type="radio" name="format" value="wav"><span>WAV</span></label>
         </div></fieldset>
-      <div id="reglages-musique" hidden>
+      <div id="reglages-musique">
         <div><label for="musique">Musique de fond</label>
           <div class="avec-bouton"><select id="musique"><option value="">Aucune</option></select>
           <button id="ecouter-musique" type="button" aria-label="Écouter la musique" title="Écouter la musique" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></button></div>
@@ -274,6 +274,15 @@ function actualiser() {
   $('generer').disabled = !!enCours || !limite || !$('texte').value.trim() || n > limite;
   $('resume').textContent = '';
   for (const b of document.querySelectorAll('[name=mode]')) b.disabled = !!enCours;
+  const ambiance = $('musique').value;
+  $('ecouter-musique').disabled = !!enCours || !ambiance;
+  $('ajouter-musique').disabled = $('retirer-musique').disabled = !!enCours;
+  if (enCours) extrait.pause();
+  $('retirer-musique').hidden = !$('musique').selectedOptions[0]?.dataset.perso;
+  $('reglage-volume').hidden = !ambiance;
+  $('choix-attente').hidden = true;
+  $('volume').disabled = $('attente').disabled = !!enCours;
+  $('aide-musique').textContent = ambiance && mode === 'texte' ? 'Deux secondes seule, puis en fond sous la voix.' : '';
   if (lot) actualiserLot();
   else if (mode === 'word') $('generer').disabled = true;
 }
@@ -414,7 +423,8 @@ $('formulaire').addEventListener('submit', async e => {
   try {
     const r = await demander('/api/synthese', {
       method: 'POST', signal: arret.signal,
-      body: JSON.stringify({id, texte: $('texte').value, voix: $('voix').value, vitesse: Number($('vitesse').value), format}),
+      body: JSON.stringify({id, texte: $('texte').value, voix: $('voix').value, vitesse: Number($('vitesse').value), format,
+        musique: $('musique').value, volume: $('volume').value}),
     });
     const audio = await r.blob();
     await charger(audio, 'Audio prêt.');
@@ -473,11 +483,7 @@ function actualiserLot() {
   if (!reste && (!cochees.length || vides)) $('generer').textContent = 'Rien à générer';
   $('generer').disabled = !!enCours || !limite || !reste;
   const ambiance = $('musique').value;
-  $('ecouter-musique').disabled = !!enCours || !ambiance;
-  $('ajouter-musique').disabled = $('retirer-musique').disabled = !!enCours;
-  $('retirer-musique').hidden = !$('musique').selectedOptions[0]?.dataset.perso;
-  $('reglage-volume').hidden = $('choix-attente').hidden = !ambiance;
-  $('volume').disabled = $('attente').disabled = !!enCours;
+  $('choix-attente').hidden = !ambiance;
   const attente = $('attente').checked ? ambiance : '';
   $('aide-musique').textContent = ambiance
     ? `En fond sur ${accord(cochees.filter(a => musiqueDe(a).length).length, 'annonce')}. Ouvre une annonce pour changer.` : '';
@@ -662,7 +668,6 @@ function basculer(nouveau) {
   $('texte').hidden = $('compteur').hidden = $('format-texte').hidden = mode === 'word';
   $('annonces').hidden = !lot;
   $('sans-document').hidden = mode !== 'word' || !!lot;
-  $('reglages-musique').hidden = !lot;
   $('telecharger-lot').hidden = true;
   $('generer').textContent = mode === 'word' ? 'Générer les annonces' : "Générer l'audio";
   poserAudio();
@@ -702,13 +707,22 @@ $('modifiees').addEventListener('click', () => {
   lot.annonces.forEach(a => { a.coche.checked = a.modifiee && !a.doublon; });
   actualiser();
 });
-$('ecouter-musique').addEventListener('click', async () => {
-  try {
-    await charger(await (await demander(`/api/musiques/${$('musique').value}`)).blob(), $('musique').selectedOptions[0].text);
-    afficher();
-    etat($('musique').selectedOptions[0].text);
-    lecteur.play().catch(() => {});
-  } catch (err) { etat(err.message, true); }
+// L'extrait a son propre lecteur : il ne remplace pas l'audio déjà généré.
+const extrait = new Audio();
+const montrerExtrait = () => {
+  const joue = !extrait.paused, titre = joue ? 'Arrêter la musique' : 'Écouter la musique';
+  $('ecouter-musique').querySelector('path').setAttribute('d', joue ? PAUSE : LIRE);
+  $('ecouter-musique').title = titre;
+  $('ecouter-musique').setAttribute('aria-label', titre);
+};
+for (const e of ['play', 'pause', 'ended']) extrait.addEventListener(e, montrerExtrait);
+lecteur.addEventListener('play', () => extrait.pause());
+$('musique').addEventListener('change', () => extrait.pause());
+$('ecouter-musique').addEventListener('click', () => {
+  if (!extrait.paused) return extrait.pause();
+  lecteur.pause();
+  extrait.src = `/api/musiques/${$('musique').value}`;
+  extrait.play().catch(err => { if (err.name !== 'AbortError') etat("Cette musique n'a pas pu être lue.", true); });
 });
 function remplirChoix(liste, choix) {
   liste.querySelectorAll('optgroup').forEach(g => g.remove());
@@ -768,7 +782,7 @@ addEventListener('drop', e => {
   e.preventDefault();
   document.body.classList.remove('depot');
   const sons = [...e.dataTransfer.files].filter(f => /\.(mp3|wav|flac|ogg)$/i.test(f.name));
-  if (sons.length && lot) ajouterMusiques(sons); else importer(e.dataTransfer.files[0]);
+  if (sons.length) ajouterMusiques(sons); else importer(e.dataTransfer.files[0]);
 });
 
 // --- Les prononciations

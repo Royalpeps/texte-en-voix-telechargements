@@ -52,6 +52,22 @@ def test_musique_dans_le_lot(faux_moteur):  # noqa: F811
     assert contenu(musique="grieg-au-matin") == ["MUSIQUE_ATTENTE.wav", "A_1.wav", "A_2.wav"]
 
 
+@pytest.mark.parametrize("format", ["wav", "mp3"])
+def test_musique_sur_un_texte_libre(faux_moteur, format):  # noqa: F811
+    def lire(**champs):
+        r = client.post("/api/synthese", json={"texte": "Un.", "voix": "estelle", "format": format, **champs})
+        assert r.status_code == 200, r.text
+        return sf.read(io.BytesIO(r.content))
+    sans, taux = lire()
+    avec, t = lire(musique="bossa-loop")
+    assert t == taux == 24000 and len(avec) / t == pytest.approx(len(sans) / t + 5, abs=.1)
+    assert .1 < np.std(avec[t // 2:t * 5 // 4]) < .7 and np.abs(avec).max() < 1.05  # l'intro, au niveau de cette voix
+    assert np.abs(avec[-80:]).max() < .02
+    spectre = np.abs(np.fft.rfft(avec[:t]))
+    assert spectre[4100:].max() < spectre.max() / 50  # aucun parasite ajouté en changeant de fréquence
+    assert client.post("/api/synthese", json={"texte": "Un.", "voix": "estelle", "musique": "x"}).status_code == 422
+
+
 def test_musiques_inconnues():
     assert client.get("/api/musiques/rien").status_code == 404
     assert client.get("/api/lot.zip?noms=A&musique=rien").status_code == 422

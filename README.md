@@ -39,7 +39,7 @@ Vérifie la liste, clique sur « Générer », puis télécharge le ZIP. Les fic
 téléphonique de XiVO et Asterisk. Un champ entre crochets, comme `[montant]`, peut être complété dans l'application ;
 laissé vide, l'annonce est découpée en parties fixes : `ROB_005_1.wav`, `ROB_005_2.wav`…
 
-Une musique de fond peut accompagner les annonces cochées « Musique » : deux secondes seule, un fond discret sous la voix,
+Une musique de fond peut accompagner un texte libre ou les annonces cochées « Musique » : deux secondes seule, un fond discret sous la voix,
 puis une fin en fondu. Une case ajoute au ZIP `MUSIQUE_ATTENTE.wav`, à diffuser en boucle si le serveur vocal n'a pas déjà
 sa musique d'attente. Les vingt musiques (jazz lounge, bossa, entreprise, classique) sont de vrais
 enregistrements libres de droits : voir `musiques/SOURCES.md`. Une annonce découpée n'a jamais de musique.

@@ -44,15 +44,6 @@ app.state.serveur = None
 app.state.fenetre = False
 
 
-class Demande(BaseModel):
-    texte: str = Field(max_length=LIMITE)
-    voix: str = next(iter(moteur.VOIX))
-    vitesse: float = Field(1.0, ge=0.5, le=2.0)
-    format: Literal["mp3", "wav"] = "mp3"
-    id: str = Field("", max_length=64)  # choisi par la page, pour suivre ou annuler la génération
-    essai: bool = False  # écoute d'une prononciation : texte lu tel quel, sans devenir l'audio à enregistrer
-
-
 def _musique_connue(id: str) -> str:
     if id and id not in musique.toutes():
         raise ValueError("Cette musique n'existe pas.")
@@ -61,6 +52,17 @@ def _musique_connue(id: str) -> str:
 
 Musique = Annotated[str, AfterValidator(_musique_connue)]
 Volume = Literal[tuple(musique.VOLUMES)]
+
+
+class Demande(BaseModel):
+    texte: str = Field(max_length=LIMITE)
+    voix: str = next(iter(moteur.VOIX))
+    vitesse: float = Field(1.0, ge=0.5, le=2.0)
+    format: Literal["mp3", "wav"] = "mp3"
+    id: str = Field("", max_length=64)  # choisi par la page, pour suivre ou annuler la génération
+    musique: Musique = ""
+    volume: Volume = "discret"
+    essai: bool = False  # écoute d'une prononciation : texte lu tel quel, sans devenir l'audio à enregistrer
 
 
 class DemandeAnnonce(BaseModel):
@@ -121,7 +123,9 @@ def synthese(demande: Demande):
     verifier(demande)
     texte = demande.texte if demande.essai else prononciations.appliquer(demande.texte, prononciations.lire())
     with suivre(demande.id) as suivi:
-        audio = moteur.synthetiser(texte, demande.voix, demande.vitesse, demande.format, suivi)
+        audio = moteur.synthetiser(texte, demande.voix, demande.vitesse, "wav" if demande.musique else demande.format, suivi)
+    if demande.musique:
+        audio, _ = musique.habiller(audio, demande.musique, demande.volume, demande.format)
     if not demande.essai:
         app.state.dernier_audio = audio
     return Response(audio, media_type=TYPES[demande.format])
